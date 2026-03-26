@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VRX Control</title>
+    <style>
+        * {margin:0; padding:0; box-sizing:border-box;}
+        body {
+            font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;
+            background:linear-gradient(135deg,#1e3c72 0%,#2a5298 100%);
+            min-height:100vh;
+            padding:20px;
+            color:#333;
+        }
+        .container {
+            max-width:600px;
+            margin:0 auto;
+            background:rgba(255,255,255,0.95);
+            border-radius:20px;
+            padding:30px;
+            box-shadow:0 20px 40px rgba(0,0,0,0.1);
+        }
+        .stm32-status {
+            font-size:13px;
+            text-align:center;
+            color:#555;
+            margin-bottom:5px;
+            letter-spacing:1px;
+        }
+        .stm32-status.connected {color:#28a745;}
+        .stm32-status.error {color:#d32f2f;}
+        h1 {text-align:center; color:#2a5298; margin-bottom:30px; font-size:28px;}
+        .form-group {margin-bottom:20px;}
+        label {
+            display:block;
+            margin-bottom:8px;
+            font-weight:600;
+            color:#555;
+            font-size:14px;
+        }
+        input[type="number"],input[type="text"],select {
+            width:100%; padding:12px; border:2px solid #e0e0e0; border-radius:8px;
+            font-size:16px; transition:all .3s ease; background:white;
+        }
+        input[type="number"]:focus,input[type="text"]:focus,select:focus {
+            outline:none; border-color:#2a5298;
+            box-shadow:0 0 0 3px rgba(42,82,152,0.1);
+        }
+        .switch-group {display:flex; align-items:center; justify-content:space-between; margin-bottom:20px;}
+        .switch-label {font-weight:600; color:#555; font-size:14px;}
+        .switch {position:relative; display:inline-block; width:60px; height:30px;}
+        .switch input {opacity:0; width:0; height:0;}
+        .slider {
+            position:absolute; cursor:pointer; top:0; left:0; right:0; bottom:0;
+            background-color:#ccc; transition:.4s; border-radius:30px;
+        }
+        .slider:before {
+            position:absolute; content:""; height:22px; width:22px; left:4px; bottom:4px;
+            background-color:white; transition:.4s; border-radius:50%;
+        }
+        input:checked + .slider {background-color:#2a5298;}
+        input:checked + .slider:before {transform:translateX(30px);}
+        .frequency-inputs {display:none; gap:10px; margin-top:15px;}
+        .frequency-inputs.active {display:grid; grid-template-columns:1fr 1fr;}
+        .frequency-input-wrapper {
+            display:grid; grid-template-columns:auto 1fr; gap:8px; align-items:center;
+            padding:10px; background:#f8f9fa; border-radius:8px;
+        }
+        .freq-number {font-weight:600; color:#2a5298; font-size:14px; min-width:20px;}
+        .frequency-input-wrapper input {text-align:center;}
+        .channel-band-selects {display:none; margin-top:15px;}
+        .channel-band-selects.active {display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+        .channel-band-pair {
+            display:grid; grid-template-columns:auto 1fr 1fr; gap:8px; align-items:center;
+            padding:10px; background:#f8f9fa; border-radius:8px;
+        }
+        .pair-number {font-weight:600; color:#2a5298; font-size:14px; min-width:20px;}
+        @media (max-width:600px) {
+            .container {padding:20px; margin:10px;}
+            h1 {font-size:24px; margin-bottom:20px;}
+            .channel-band-selects.active, .frequency-inputs.active {grid-template-columns:1fr; gap:8px;}
+            .channel-band-pair {padding:8px; gap:6px;}
+            .pair-number, .freq-number {font-size:13px;}
+            select,input[type="number"],input[type="text"] {font-size:14px; padding:10px;}
+            .btn-submit {padding:12px; font-size:16px;}
+        }
+        @media (max-width:380px) {
+            .container {padding:15px; margin:5px;}
+            .channel-band-pair {grid-template-columns:25px 1fr 1fr; gap:5px; padding:6px;}
+            .pair-number, .freq-number {font-size:12px; min-width:15px;}
+            label {font-size:13px;}
+            select,input[type="number"],input[type="text"] {font-size:14px; padding:8px;}
+        }
+        .btn-submit {
+            width:100%; padding:15px;
+            background:linear-gradient(135deg,#2a5298 0%,#1e3c72 100%);
+            color:white; border:none; border-radius:10px;
+            font-size:18px; font-weight:600; cursor:pointer; transition:all .3s ease;
+            margin-top:30px;
+        }
+        .btn-submit:hover {transform:translateY(-2px); box-shadow:0 10px 20px rgba(42,82,152,0.3);}
+        .btn-submit:active {transform:translateY(0);}
+        .btn-cancel {
+            width:100%; padding:15px; background:#6c757d; color:white;
+            border:none; border-radius:10px; font-size:18px; font-weight:600;
+            cursor:pointer; transition:all .3s ease; margin-top:10px;
+        }
+        .btn-cancel:hover {background:#5a6268; transform:translateY(-2px); box-shadow:0 10px 20px rgba(108,117,125,0.3);}
+        .btn-cancel:active {transform:translateY(0);}
+        .status {
+            margin-top:20px; padding:15px; border-radius:8px; display:none;
+            text-align:center; font-weight:500;
+        }
+        .status.success {background-color:#d4edda; color:#155724; border:1px solid #c3e6cb;}
+        .status.error {background-color:#f8d7da; color:#721c24; border:1px solid #f5c6cb;}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="stm32-status" class="stm32-status">-</div>
+        <h1>VRX Control</h1>
+        <form id="configForm">
+            <div class="form-group">
+                <label for="id">ID</label>
+                <input type="number" id="id" name="id" min="0" required>
+            </div>
+            <div class="switch-group">
+                <span class="switch-label">CRSF</span>
+                <label class="switch">
+                    <input type="checkbox" id="crsf" name="crsf">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div class="form-group">
+                <label for="rotation">Поворот екрану</label>
+                <select id="rotation" name="rotation">
+                    <option value="0">0°</option>
+                    <option value="180">180°</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="vrx_type">Тип VRX</label>
+                <select id="vrx_type" name="vrx_type">
+                    <option value="rx5808">rx5808</option>
+                    <option value="rapid-fire">rapid-fire</option>
+                    <option value="TBS_Fusion">TBS_Fusion</option>
+                    <option value="Dec_vrx">Dec_vrx</option>
+                    <option value="Skyzone_UART">Skyzone_UART</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="type">Тип налаштування</label>
+                <select id="type" name="type">
+                    <option value="frequency">Частота</option>
+                    <option value="channel_band">Канал та бенд</option>
+                </select>
+            </div>
+            <div class="frequency-inputs active" id="frequencyInputs"></div>
+            <div class="channel-band-selects" id="channelBandSelects"></div>
+            <div class="form-group">
+                <label for="aux">AUX</label>
+                <select id="aux" name="aux" required>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                    <option value="6">6</option>
+                    <option value="7">7</option>
+                    <option value="8">8</option>
+                    <option value="9">9</option>
+                    <option value="10">10</option>
+                    <option value="11">11</option>
+                    <option value="12">12</option>
+                    <option value="13">13</option>
+                    <option value="14">14</option>
+                    <option value="15">15</option>
+                    <option value="16">16</option>
+                    <option value="17">17</option>
+                    <option value="18">18</option>
+                    <option value="19">19</option>
+                    <option value="20">20</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="aux_divider">AUX Divider</label>
+                <select id="aux_divider" name="aux_divider" required>
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                    <option value="6">6</option>
+                    <option value="7">7</option>
+                    <option value="8">8</option>
+                </select>
+            </div>
+            <button type="submit" class="btn-submit">Зберегти налаштування</button>
+            <button type="button" class="btn-cancel" id="cancelBtn">Вийти без збереження</button>
+            <div id="status" class="status"></div>
+        </form>
+    </div>
+    <script>
+        function updateSTM32Status(state) {
+            const statusDiv = document.getElementById('stm32-status');
+            if (state === "connected") {
+                statusDiv.textContent = 'CONNECTED';
+                statusDiv.className = 'stm32-status connected';
+            } else if (state === "not_connected" || state === "error") {
+                statusDiv.textContent = 'ERROR_STM32_NOT_CONNECTED';
+                statusDiv.className = 'stm32-status error';
+            } else {
+                statusDiv.textContent = '-';
+                statusDiv.className = 'stm32-status';
+            }
+        }
+
+        function updateBandOptions() {
+            const vrxType = document.getElementById('vrx_type').value;
+            const auxDivider = parseInt(document.getElementById('aux_divider').value);
+            for (let i = 1; i <= auxDivider; i++) {
+                const bandSelect = document.getElementById(`band${i}`);
+                if (!bandSelect) continue;
+                for (let j = 0; j < bandSelect.options.length; j++) {
+                    const opt = bandSelect.options[j];
+                    if ((vrxType === "rapid-fire" || vrxType === "Skyzone_UART") && (opt.value === "LL")) {
+                        opt.disabled = true;
+                        opt.style.color = "#bbb";
+                    } else {
+                        opt.disabled = false;
+                        opt.style.color = "";
+                    }
+                }
+                if ((vrxType === "rapid-fire" || vrxType === "Skyzone_UART") && (bandSelect.value === "LL")) {
+                    bandSelect.value = "A";
+                }
+            }
+        }
+
+        function updateTypeAvailability() {
+            const typeSelect = document.getElementById('type');
+            // Всі типи приймачів мають frequency disabled!
+            typeSelect.innerHTML = `
+                <option value="frequency" disabled style="color:#bbb;">Частота</option>
+                <option value="channel_band">Канал та бенд</option>
+            `;
+            // Примусово вибираємо channel_band, якщо frequency був вибраний
+            if (typeSelect.value !== "channel_band") {
+                typeSelect.value = "channel_band";
+            }
+            updateFields();
+            updateBandOptions();
+        }
+
+        function generateFrequencyInputs(count) {
+            const container = document.getElementById('frequencyInputs');
+            container.innerHTML = '';
+            for (let i = 1; i <= count; i++) {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'frequency-input-wrapper';
+                wrapper.innerHTML = `
+                    <span class="freq-number">${i}.</span>
+                    <input type="number" id="freq${i}" placeholder="Частота" min="4900" max="6100">
+                `;
+                container.appendChild(wrapper);
+
+                // Live-валідація для частоти
+                const input = wrapper.querySelector('input');
+                input.addEventListener('input', function() {
+                    if (this.value !== "") {
+                        let val = parseInt(this.value, 10);
+                        if (val < 4900) this.value = 4900;
+                        if (val > 6100) this.value = 6100;
+                    }
+                });
+            }
+        }
+
+        function generateChannelBandPairs(count) {
+            const container = document.getElementById('channelBandSelects');
+            container.innerHTML = '';
+            const bands = ['A', 'B', 'E', 'F', 'R', 'L', 'X', 'LL', 'S'];
+            for (let i = 1; i <= count; i++) {
+                const pairDiv = document.createElement('div');
+                pairDiv.className = 'channel-band-pair';
+                pairDiv.innerHTML = `
+                    <span class="pair-number">${i}.</span>
+                    <select id="band${i}" name="band${i}">
+                        ${bands.map(band => `<option value="${band}">${band}</option>`).join('')}
+                    </select>
+                    <select id="channel${i}" name="channel${i}">
+                        ${[1,2,3,4,5,6,7,8].map(ch => `<option value="${ch}">${ch}</option>`).join('')}
+                    </select>
+                `;
+                container.appendChild(pairDiv);
+            }
+        }
+
+        function updateFields() {
+            const auxDivider = parseInt(document.getElementById('aux_divider').value);
+            const type = document.getElementById('type').value;
+            if (type === 'frequency') {
+                generateFrequencyInputs(auxDivider);
+                document.getElementById('frequencyInputs').classList.add('active');
+                document.getElementById('channelBandSelects').classList.remove('active');
+            } else {
+                generateChannelBandPairs(auxDivider);
+                document.getElementById('frequencyInputs').classList.remove('active');
+                document.getElementById('channelBandSelects').classList.add('active');
+            }
+            updateBandOptions();
+        }
+
+        document.getElementById('type').addEventListener('change', updateFields);
+        document.getElementById('aux_divider').addEventListener('change', updateFields);
+        document.getElementById('vrx_type').addEventListener('change', function() {
+            updateTypeAvailability();
+        });
+
+        updateTypeAvailability();
+        updateFields();
+
+        const form = document.getElementById('configForm');
+        const statusDiv = document.getElementById('status');
+
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const formData = {
+                id: parseInt(document.getElementById('id').value),
+                crsf: document.getElementById('crsf').checked,
+                rotation: parseInt(document.getElementById('rotation').value),
+                vrx_type: document.getElementById('vrx_type').value,
+                type: document.getElementById('type').value,
+                aux: parseInt(document.getElementById('aux').value),
+                aux_divider: parseInt(document.getElementById('aux_divider').value)
+            };
+            const auxDivider = formData.aux_divider;
+
+            if (formData.type === 'frequency') {
+                formData.frequencies = [];
+                for (let i = 1; i <= auxDivider; i++) {
+                    const freq = document.getElementById(`freq${i}`).value;
+                    if (freq) {
+                        const freqNum = parseInt(freq);
+                        if (freqNum < 4900 || freqNum > 6100) {
+                            statusDiv.textContent = `Частота #${i} має бути в діапазоні 4900–6100!`;
+                            statusDiv.className = 'status error';
+                            statusDiv.style.display = 'block';
+                            setTimeout(() => {
+                                statusDiv.style.display = 'none';
+                            }, 3000);
+                            return;
+                        }
+                        formData.frequencies.push(freqNum);
+                    }
+                }
+            } else {
+                formData.bands = [];
+                formData.channels = [];
+                for (let i = 1; i <= auxDivider; i++) {
+                    formData.bands.push(document.getElementById(`band${i}`).value);
+                    formData.channels.push(parseInt(document.getElementById(`channel${i}`).value));
+                }
+            }
+
+            statusDiv.textContent = 'Зберігаємо налаштування...';
+            statusDiv.className = 'status success';
+            statusDiv.style.display = 'block';
+
+            try {
+                const response = await fetch('/config', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(formData)
+                });
+
+                const data = await response.json();
+
+                if (data.status === "ok") {
+                    statusDiv.textContent = 'Налаштування успішно збережено!';
+                    statusDiv.className = 'status success';
+                } else {
+                    statusDiv.textContent = 'Помилка: Не вдалося зберегти налаштування!';
+                    statusDiv.className = 'status error';
+                }
+                updateSTM32Status(data.stm32);
+
+            } catch (error) {
+                statusDiv.textContent = 'Помилка: ' + error.message;
+                statusDiv.className = 'status error';
+                updateSTM32Status("error");
+            }
+
+            setTimeout(() => {
+                statusDiv.style.display = 'none';
+            }, 3000);
+        });
+
+        document.getElementById('cancelBtn').addEventListener('click', function() {
+            if (confirm('Ви впевнені, що хочете вийти без збереження змін?')) {
+                window.location.reload();
+            }
+        });
+
+        window.addEventListener('load', async function() {
+            try {
+                const response = await fetch('/config');
+                if (response.ok) {
+                    const config = await response.json();
+
+                    if (config.id !== undefined) document.getElementById('id').value = config.id;
+                    if (config.crsf !== undefined) document.getElementById('crsf').checked = config.crsf;
+                    if (config.rotation !== undefined) document.getElementById('rotation').value = config.rotation;
+                    if (config.vrx_type) {
+                        document.getElementById('vrx_type').value = config.vrx_type;
+                        updateTypeAvailability();
+                    }
+                    if (config.aux !== undefined) document.getElementById('aux').value = config.aux;
+                    if (config.aux_divider !== undefined) {
+                        document.getElementById('aux_divider').value = config.aux_divider;
+                    }
+                    // type завжди channel_band
+                    document.getElementById('type').value = 'channel_band';
+
+                    updateFields();
+
+                    if (config.type === 'frequency' && config.frequencies) {
+                        config.frequencies.forEach((freq, index) => {
+                            const input = document.getElementById(`freq${index + 1}`);
+                            if (input) input.value = freq;
+                        });
+                    } else if (config.type === 'channel_band' && config.bands && config.channels) {
+                        config.bands.forEach((band, index) => {
+                            const bandSelect = document.getElementById(`band${index + 1}`);
+                            if (bandSelect) bandSelect.value = band;
+                        });
+                        config.channels.forEach((channel, index) => {
+                            const channelSelect = document.getElementById(`channel${index + 1}`);
+                            if (channelSelect) channelSelect.value = channel;
+                        });
+                    }
+                    // Використовуємо статус з відповіді сервера
+                    updateSTM32Status(config.stm32 || "error");
+                } else {
+                    updateSTM32Status("error");
+                }
+            } catch (error) {
+                updateSTM32Status("error");
+            }
+        });
+    </script>
+</body>
+</html>
