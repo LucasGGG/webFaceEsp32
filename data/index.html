@@ -236,14 +236,15 @@
         }
 
         function updateTypeAvailability() {
+            const vrxType = document.getElementById('vrx_type').value;
             const typeSelect = document.getElementById('type');
-            // Всі типи приймачів мають frequency disabled!
+            const freqAllowed = (vrxType === "rx5808" || vrxType === "TBS_Fusion" || vrxType === "Dec_vrx");
             typeSelect.innerHTML = `
-                <option value="frequency" disabled style="color:#bbb;">Частота</option>
+                <option value="frequency" ${freqAllowed ? '' : 'disabled style="color:#bbb;"'}>Частота</option>
                 <option value="channel_band">Канал та бенд</option>
             `;
-            // Примусово вибираємо channel_band, якщо frequency був вибраний
-            if (typeSelect.value !== "channel_band") {
+            // Якщо frequency недоступний і був вибраний — перемикаємо на channel_band
+            if (!freqAllowed && typeSelect.value !== "channel_band") {
                 typeSelect.value = "channel_band";
             }
             updateFields();
@@ -258,7 +259,7 @@
                 wrapper.className = 'frequency-input-wrapper';
                 wrapper.innerHTML = `
                     <span class="freq-number">${i}.</span>
-                    <input type="number" id="freq${i}" placeholder="Частота" min="4900" max="6100">
+                    <input type="number" id="freq${i}" placeholder="Частота" min="1" max="65535">
                 `;
                 container.appendChild(wrapper);
 
@@ -267,8 +268,8 @@
                 input.addEventListener('input', function() {
                     if (this.value !== "") {
                         let val = parseInt(this.value, 10);
-                        if (val < 4900) this.value = 4900;
-                        if (val > 6100) this.value = 6100;
+                        if (val < 1) this.value = 1;
+                        if (val > 65535) this.value = 65535;
                     }
                 });
             }
@@ -341,8 +342,8 @@
                     const freq = document.getElementById(`freq${i}`).value;
                     if (freq) {
                         const freqNum = parseInt(freq);
-                        if (freqNum < 4900 || freqNum > 6100) {
-                            statusDiv.textContent = `Частота #${i} має бути в діапазоні 4900–6100!`;
+                        if (freqNum < 1 || freqNum > 65535) {
+                            statusDiv.textContent = `Частота #${i} має бути в діапазоні 1–65535!`;
                             statusDiv.className = 'status error';
                             statusDiv.style.display = 'block';
                             setTimeout(() => {
@@ -420,8 +421,10 @@
                     if (config.aux_divider !== undefined) {
                         document.getElementById('aux_divider').value = config.aux_divider;
                     }
-                    // type завжди channel_band
-                    document.getElementById('type').value = 'channel_band';
+                    // Встановлюємо тип з конфігу (frequency або channel_band)
+                    if (config.type) {
+                        document.getElementById('type').value = config.type;
+                    }
 
                     updateFields();
 

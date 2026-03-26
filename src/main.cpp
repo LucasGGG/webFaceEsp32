@@ -169,12 +169,13 @@ bool getConfigFromSTM32(VRXConfig &config) {
     }
     
     // Парсинг vrx даних
+    bool hasFrequencyMode = false;
     for (int i = 0; i < vrx_count; i++) {
         Serial.println("VRX рядок " + String(i) + ": '" + vrx_lines[i] + "'");
         String row = vrx_lines[i].substring(4); // після "vrx "
         Serial.println("Після substring: '" + row + "'");
         
-        int values[6] = {0};
+        int values[7] = {0};
         int valueIndex = 0;
         int startPos = 0;
         
@@ -184,7 +185,7 @@ bool getConfigFromSTM32(VRXConfig &config) {
                 if (j > startPos) {
                     String num = row.substring(startPos, j);
                     num.trim();
-                    if (num.length() > 0 && valueIndex < 6) {
+                    if (num.length() > 0 && valueIndex < 7) {
                         values[valueIndex] = num.toInt();
                         Serial.print("values[" + String(valueIndex) + "]=" + String(values[valueIndex]) + " ");
                         valueIndex++;
@@ -201,17 +202,26 @@ bool getConfigFromSTM32(VRXConfig &config) {
         config.aux_divider++;
         config.aux = values[1] + 5;
         
-        // Використовуємо індекс з values[0] або values[3] для правильного розміщення
+        // Використовуємо індекс з values[0] для правильного розміщення
         int vrx_index = values[0];
         if (vrx_index < 10) {
-            config.bands[vrx_index] = getBandName(values[4]);
-            config.channels[vrx_index] = values[5];
-            // Обчислюємо частоти для внутрішнього використання
-            config.frequencies[vrx_index] = channelToFrequency(config.bands[vrx_index], config.channels[vrx_index]);
+            // values[4]=band, values[5]=channel, values[6]=freq
+            if (values[6] != 0 && values[4] == 0 && values[5] == 0) {
+                // Режим частоти: band=0, channel=0, freq задана
+                config.frequencies[vrx_index] = values[6];
+                config.bands[vrx_index] = "";
+                config.channels[vrx_index] = 0;
+                hasFrequencyMode = true;
+            } else {
+                // Режим band/channel
+                config.bands[vrx_index] = getBandName(values[4]);
+                config.channels[vrx_index] = values[5];
+                config.frequencies[vrx_index] = channelToFrequency(config.bands[vrx_index], config.channels[vrx_index]);
+            }
         }
     }
     
-    config.type = "channel_band";
+    config.type = hasFrequencyMode ? "frequency" : "channel_band";
     return true;
 }
 
@@ -240,15 +250,17 @@ String prepareSTM32Commands(const VRXConfig& config) {
             // Звичайні дані
             result += "vrx " + String(i) + "," + String(aux_param) + "," + String(n) + "," + String(i);
             if (config.type == "frequency") {
-                result += "," + String(config.frequencies[i]);
+                // band=0, channel=0, freq=значення
+                result += ",0,0," + String(config.frequencies[i]);
             } else { // channel_band
                 int band_idx = getBandIndex(config.bands[i]);
                 int channel_num = config.channels[i];
-                result += "," + String(band_idx) + "," + String(channel_num);
+                // band, channel, freq=0
+                result += "," + String(band_idx) + "," + String(channel_num) + ",0";
             }
         } else {
             // Заповнюємо нулями
-            result += "vrx " + String(i) + ",0,0,0,0,0";
+            result += "vrx " + String(i) + ",0,0,0,0,0,0";
         }
         result += "\n";
     }

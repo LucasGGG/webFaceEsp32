@@ -224,16 +224,17 @@ bool getConfigFromSTM32(VRXConfig &cfg) {
     cfg.aux_divider = 0;
     for (int i = 0; i < 10; i++) { cfg.bands[i] = ""; cfg.channels[i] = 0; cfg.frequencies[i] = 0; }
 
+    bool hasFrequencyMode = false;
     for (int i = 0; i < vrx_count; i++) {
         String row = vrx_lines[i].substring(4);
-        int values[6] = {0};
+        int values[7] = {0};
         int vi = 0, sp = 0;
         for (int j = 0; j <= (int)row.length(); j++) {
             if (j == (int)row.length() || row[j] == ' ') {
                 if (j > sp) {
                     String num = row.substring(sp, j);
                     num.trim();
-                    if (num.length() > 0 && vi < 6) values[vi++] = num.toInt();
+                    if (num.length() > 0 && vi < 7) values[vi++] = num.toInt();
                 }
                 sp = j + 1;
             }
@@ -243,12 +244,19 @@ bool getConfigFromSTM32(VRXConfig &cfg) {
         cfg.aux = values[1] + 5;
         int ri = values[0];
         if (ri < 10) {
-            cfg.bands[ri]       = getBandName(values[4]);
-            cfg.channels[ri]    = values[5];
-            cfg.frequencies[ri] = channelToFrequency(cfg.bands[ri], cfg.channels[ri]);
+            if (values[6] != 0 && values[4] == 0 && values[5] == 0) {
+                cfg.frequencies[ri] = values[6];
+                cfg.bands[ri]       = "";
+                cfg.channels[ri]    = 0;
+                hasFrequencyMode    = true;
+            } else {
+                cfg.bands[ri]       = getBandName(values[4]);
+                cfg.channels[ri]    = values[5];
+                cfg.frequencies[ri] = channelToFrequency(cfg.bands[ri], cfg.channels[ri]);
+            }
         }
     }
-    cfg.type = "channel_band";
+    cfg.type = hasFrequencyMode ? "frequency" : "channel_band";
     return true;
 }
 
@@ -327,12 +335,12 @@ String prepareSTM32Commands(const VRXConfig &cfg) {
         if (i < cfg.aux_divider) {
             result += "vrx " + String(i) + "," + String(aux_param) + "," + String(cfg.aux_divider) + "," + String(i);
             if (cfg.type == "frequency") {
-                result += "," + String(cfg.frequencies[i]);
+                result += ",0,0," + String(cfg.frequencies[i]);
             } else {
-                result += "," + String(getBandIndex(cfg.bands[i])) + "," + String(cfg.channels[i]);
+                result += "," + String(getBandIndex(cfg.bands[i])) + "," + String(cfg.channels[i]) + ",0";
             }
         } else {
-            result += "vrx " + String(i) + ",0,0,0,0,0";
+            result += "vrx " + String(i) + ",0,0,0,0,0,0";
         }
         result += "\n";
     }
