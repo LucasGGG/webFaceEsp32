@@ -178,7 +178,7 @@ String formatVRXData(const VRXConfig& config) {
 }
 
 // Функція для відправки даних через UART
-void sendVRXCommand(const String& command, HardwareSerial& serial = Serial2) {
+void sendVRXCommand(const String& command, Stream& serial = Serial) {
     Serial.print("Sending VRX command: ");
     Serial.println(command);
     

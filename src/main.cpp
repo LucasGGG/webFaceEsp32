@@ -5,19 +5,72 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 #include <LittleFS.h>
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
 #include "vrx_types.h"
 #include "vrx_formatters.h"
 
+#define OLED_WIDTH 128
+#define OLED_HEIGHT 64
+#define OLED_RESET -1
+#define OLED_ADDR 0x3C
 
-#define LED_PIN 2 // D2 на твоїй платі
+Adafruit_SSD1306 display(OLED_WIDTH, OLED_HEIGHT, &Wire, OLED_RESET);
 
-volatile bool systemActive = false;   // глобальний флаг (робить loop простіше)
-volatile bool shouldShutdown = false; // флаг для вимкнення системи
+#define LED_PIN 2
+#define BUTTON_PIN 0
+
+volatile bool systemActive = false;
+volatile bool shouldShutdown = false;
 unsigned long shutdownTime = 0;
 unsigned long lastBlink = 0;
 bool ledState = false;
+bool stm32_authenticated = false;
 
-#define BUTTON_PIN 0 // Використовуємо BOOT кнопку на ESP32
+void updateDisplay() {
+    display.clearDisplay();
+    display.setTextColor(SSD1306_WHITE);
+
+    if (!systemActive) {
+        display.setTextSize(1);
+        display.setCursor(0, 0);
+        display.println("VRX Control");
+        display.drawLine(0, 10, 127, 10, SSD1306_WHITE);
+        display.setCursor(0, 18);
+        display.println("Hold BOOT 3s");
+        display.setCursor(0, 30);
+        display.println("to activate");
+    } else {
+        display.setTextSize(1);
+        display.setCursor(0, 0);
+        display.println("VRX_Config");
+        display.drawLine(0, 10, 127, 10, SSD1306_WHITE);
+
+        display.setCursor(0, 14);
+        display.print("IP: ");
+        display.println(WiFi.softAPIP().toString());
+
+        int clients = WiFi.softAPgetStationNum();
+        display.setCursor(0, 26);
+        if (clients > 0) {
+            display.print("WiFi: ");
+            display.print(clients);
+            display.println(" connected");
+        } else {
+            display.println("WiFi: waiting...");
+        }
+
+        display.setCursor(0, 38);
+        display.print("STM32: ");
+        display.println(stm32_authenticated ? "OK" : "no device");
+
+        display.setCursor(0, 50);
+        display.println("http://10.0.0.1");
+    }
+
+    display.display();
+}
 
 const char* ssid = "vrx_control";
 const char* password = "freeAzov";
@@ -26,8 +79,6 @@ AsyncWebServer server(80);
 Preferences preferences;
 
 VRXConfig config;
-
-bool stm32_authenticated = false;
 
 // --- Функція очікування відповіді від UART ---
 String waitForLineUART(unsigned long timeout) {
@@ -438,6 +489,7 @@ void activateSystem() {
     Serial.println("Веб-сервер запущено!");
     Serial.print("http://");
     Serial.println(WiFi.softAPIP());
+    updateDisplay();
 }
 
 // --- Налаштування веб-сервера ---
@@ -513,12 +565,21 @@ void setup() {
     delay(1000);
     Serial.println("\nVRX Control System");
     Serial.println("==================");
+
+    Wire.begin(21, 22);
+    if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) {
+        Serial.println("SSD1306 не знайдено");
+    } else {
+        Serial.println("SSD1306 ініціалізовано");
+        updateDisplay();
+    }
+
     initFS();
     loadConfig();
     printConfig();
     pinMode(BUTTON_PIN, INPUT_PULLUP);
     pinMode(LED_PIN, OUTPUT);
-    digitalWrite(LED_PIN, LOW); // LED вимкнено при старті
+    digitalWrite(LED_PIN, LOW);
 }
 
 // --- Логіка затиснення кнопки у loop() ---
@@ -527,6 +588,13 @@ void loop() {
     static bool buttonWasDown = false;
     static unsigned long lastBlink = 0;
     static bool ledState = false;
+    static unsigned long lastDisplayUpdate = 0;
+
+    // Оновлення дисплея раз на секунду
+    if (millis() - lastDisplayUpdate > 1000) {
+        updateDisplay();
+        lastDisplayUpdate = millis();
+    }
 
     // Перевірка чи потрібно вимкнути систему
     if (shouldShutdown && millis() >= shutdownTime) {
